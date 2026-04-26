@@ -34,6 +34,21 @@ const PRIVATE_SAVE_TYPES = new Set([
 
 const VIDEO_SAVE_TYPE = "video";
 
+// Platforms whose source mp4 the worker deletes from Cloud Storage right
+// after analysis (per the post-scan cleanup hook in worker/storage.ts).
+// The plugin can't mirror what the server no longer holds, so the
+// mirrorVideoFiles toggle skips these — otherwise every save from these
+// platforms would 404 on download. Aligned with PUBLIC_SOURCE_PLATFORMS
+// in worker/pipeline.ts; keep in sync.
+const PUBLIC_SOURCE_PLATFORMS = new Set([
+  "tiktok",
+  "youtube",
+  "instagram",
+  "reddit",
+  "twitter",
+  "other",
+]);
+
 export interface MirrorPaths {
   thumbnail: string;
   privateMedia: string;
@@ -141,7 +156,20 @@ export function planForVideo(
     };
   }
 
-  if (settings.mirrorVideoFiles && fileUrl && saveType === VIDEO_SAVE_TYPE) {
+  // Skip the mirror entirely for public-source platforms — the server
+  // deletes the source mp4 right after analysis, so a fetch would 404.
+  // Also skip when the doc is already flagged originalDeleted=true (the
+  // post-scan cleanup hook leaves this marker behind).
+  const platform = typeof video.platform === "string" ? video.platform.toLowerCase() : "";
+  const originalDeleted = (video as { originalDeleted?: boolean }).originalDeleted === true;
+  const sourcePlatformOmitsFile =
+    originalDeleted || PUBLIC_SOURCE_PLATFORMS.has(platform);
+  if (
+    settings.mirrorVideoFiles &&
+    fileUrl &&
+    saveType === VIDEO_SAVE_TYPE &&
+    !sourcePlatformOmitsFile
+  ) {
     plan.videoFile = {
       url: fileUrl,
       path: `${dirs.videoFile}/${id}.${extForPrivate(video)}`,

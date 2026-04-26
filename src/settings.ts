@@ -322,8 +322,10 @@ export class ClippsSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Mirror original video files")
       .setDesc(
-        "Download every video's source mp4 into the vault. Can add gigabytes to your vault. " +
-          "Only enable if you want a fully offline copy of your Clipps library.",
+        "Download source mp4 files into your vault for videos you uploaded directly. " +
+          "Public-source videos (TikTok, YouTube, Instagram, Reddit, Twitter) are not retained " +
+          "after Clipps finishes analysis, so this toggle has no effect on them. " +
+          "Can add gigabytes if you upload large mp4 files yourself.",
       )
       .addToggle((toggle) =>
         toggle

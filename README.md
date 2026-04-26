@@ -106,7 +106,7 @@ All four storage toggles are off by default. Flip on what you want, with the siz
 | --- | --- | --- |
 | Mirror thumbnails | Downloads each clip's thumbnail to `_attachments/thumbnails/` | Small, usually a few MB |
 | Mirror private media | Downloads voice notes, PDFs, screenshots into `_attachments/private/` | Your only copy in Clipps, useful as backup |
-| Mirror original video files | Downloads source mp4s into `_attachments/videos/` | Can add gigabytes |
+| Mirror original video files | Downloads source mp4s into `_attachments/videos/` for videos you uploaded directly | Public-source videos (TikTok, YouTube, Instagram, Reddit, Twitter) are not retained after analysis, so this toggle skips them. Effective only for your own uploaded mp4s |
 | Clean up orphaned attachments | Removes attachments after their video is deleted from Clipps | On by default |
 
 Mobile defaults all mirrors off regardless.
