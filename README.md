@@ -122,6 +122,10 @@ npm run typecheck
 
 The bundle output `main.js` is committed for release. Manual installs read it directly.
 
+## Changelog
+
+See [GitHub Releases](https://github.com/Mkwell/obsidian-clipps/releases) for per-version notes.
+
 ## License
 
 MIT
