@@ -23,7 +23,7 @@ export function renderAnime(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## Anime: ${title}` : "## Anime";
+    const heading = title ? `## [[Anime|Anime]]: ${title}` : "## [[Anime|Anime]]";
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);

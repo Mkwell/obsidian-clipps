@@ -24,7 +24,7 @@ export function renderMovie(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## Movie: ${title}` : "## Movie";
+    const heading = title ? `## [[Movies|Movie]]: ${title}` : "## [[Movies|Movie]]";
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);

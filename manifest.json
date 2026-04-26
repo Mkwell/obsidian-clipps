@@ -1,7 +1,7 @@
 {
   "id": "clipps",
   "name": "Clipps",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "minAppVersion": "1.4.0",
   "description": "Sync your Clipps library into your Obsidian vault as rich markdown.",
   "author": "Mendeley Wells",

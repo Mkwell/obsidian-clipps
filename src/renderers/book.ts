@@ -24,7 +24,7 @@ export function renderBook(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## Book: ${title}` : "## Book";
+    const heading = title ? `## [[Books|Book]]: ${title}` : "## [[Books|Book]]";
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);

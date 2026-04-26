@@ -51,7 +51,7 @@ const APP_LEGACY_BASE = "https://app.clippsapp.com/video/";
  *            the video. Pairs with auto-generated MOC notes under
  *            <syncFolder>/Modules/ that list every entry per module.
  */
-const CURRENT_SCHEMA = 5;
+const CURRENT_SCHEMA = 6;
 
 /**
  * Per-sync context describing the scope a video came from. Threaded through
@@ -583,24 +583,29 @@ function buildRichBody(
   if (trailer) linkRow.push(`[Trailer](${trailer})`);
   sections.push(linkRow.join(" · "));
 
-  // Prefer server-resolved unified links when present — they include the
-  // user's per-module linkSources (Spotify / Letterboxd / etc.) even for
-  // moduleData-only content. Fall back to per-field rendering on older
-  // API responses where `clipps_links` is missing so the plugin keeps
-  // working against historical data.
-  const hasUnified = unifiedLinksList(video).length > 0;
-  if (hasUnified) {
-    const watchLine = buildUnifiedWatchLine(video);
-    if (watchLine) sections.push(watchLine);
+  // Top-level Watch/Links rows only when the video has NO module entries.
+  // With modules (book, movie, etc.), each entry renders its own cover and
+  // links beneath its heading. A lumped top-level section would duplicate.
+  const moduleDataKeys =
+    video.moduleData && typeof video.moduleData === "object"
+      ? Object.keys(video.moduleData).filter((k) => (video.moduleData as Record<string, unknown>)[k] != null)
+      : [];
+  const hasModuleEntries = moduleDataKeys.length > 0;
+  if (!hasModuleEntries) {
+    const hasUnified = unifiedLinksList(video).length > 0;
+    if (hasUnified) {
+      const watchLine = buildUnifiedWatchLine(video);
+      if (watchLine) sections.push(watchLine);
 
-    const linksLine = buildUnifiedFindLine(video);
-    if (linksLine) sections.push(linksLine);
-  } else {
-    const watchLine = buildWatchLine(video);
-    if (watchLine) sections.push(watchLine);
+      const linksLine = buildUnifiedFindLine(video);
+      if (linksLine) sections.push(linksLine);
+    } else {
+      const watchLine = buildWatchLine(video);
+      if (watchLine) sections.push(watchLine);
 
-    const refsLine = buildReferencesLine(video);
-    if (refsLine) sections.push(refsLine);
+      const refsLine = buildReferencesLine(video);
+      if (refsLine) sections.push(refsLine);
+    }
   }
 
   const summary = video.summary?.trim();

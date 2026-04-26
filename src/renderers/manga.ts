@@ -24,7 +24,7 @@ export function renderManga(data: ModuleSlugData, slug: string): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## ${label}: ${title}` : `## ${label}`;
+    const heading = title ? `## [[Manga|${label}]]: ${title}` : `## [[Manga|${label}]]`;
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);

@@ -24,12 +24,13 @@ export function renderSneakers(data: ModuleSlugData, slug: string): string {
   if (entries.length === 0) return "";
 
   const heading = slug === "sneakers" ? "Sneakers" : "Clothing";
+  const mocLink = `[[${heading}|${heading.replace(/s$/, "")}]]`;
   const blocks: string[] = [];
   for (const entry of entries) {
     const itemName = str(entry, "itemName", "model", "title");
     const blockHeading = itemName
-      ? `## ${heading}: ${itemName}`
-      : `## ${heading}`;
+      ? `## ${mocLink}: ${itemName}`
+      : `## ${mocLink}`;
     const lines: string[] = [blockHeading, ""];
 
     const cover = renderEnrichmentCover(entry);

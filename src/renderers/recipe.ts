@@ -14,7 +14,7 @@ export function renderRecipe(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## Recipe: ${title}` : "## Recipe";
+    const heading = title ? `## [[Recipes|Recipe]]: ${title}` : "## [[Recipes|Recipe]]";
     const lines: string[] = [heading, ""];
 
     const servings = num(entry, "servings");

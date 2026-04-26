@@ -24,7 +24,7 @@ export function renderTv(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "title");
-    const heading = title ? `## TV Show: ${title}` : "## TV Show";
+    const heading = title ? `## [[TV Shows|TV Show]]: ${title}` : "## [[TV Shows|TV Show]]";
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);

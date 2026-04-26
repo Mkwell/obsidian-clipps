@@ -24,7 +24,7 @@ export function renderMusic(data: ModuleSlugData): string {
   const blocks: string[] = [];
   for (const entry of entries) {
     const title = str(entry, "songTitle", "title");
-    const heading = title ? `## Music: ${title}` : "## Music";
+    const heading = title ? `## [[Music|Music]]: ${title}` : "## [[Music|Music]]";
     const lines: string[] = [heading, ""];
 
     const cover = renderEnrichmentCover(entry);
