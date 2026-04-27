@@ -470,6 +470,27 @@ export class ClippsSettingTab extends PluginSettingTab {
       );
     }
 
+    // OAuth-style in-plugin sign-in. One click bounces the user to
+    // app.clippsapp.com/connect/obsidian, which mints a labeled API key
+    // under their account and redirects back via obsidian://clipps-auth.
+    // The manual paste field below is intentionally kept as a fallback —
+    // mobile users without a default-app association for obsidian:// URIs
+    // sometimes prefer copy/paste, and CLI users may already have a key
+    // they want to reuse.
+    new Setting(containerEl)
+      .setName("Sign in with Clipps")
+      .setDesc(
+        "Open Clipps in your browser to mint a key and connect this plugin automatically.",
+      )
+      .addButton((button) =>
+        button
+          .setButtonText(this.plugin.settings.apiKey ? "Re-authenticate" : "Sign in")
+          .setCta()
+          .onClick(() => {
+            this.plugin.startSignInFlow();
+          }),
+      );
+
     new Setting(containerEl)
       .setName("API base URL")
       .setDesc(
@@ -488,7 +509,7 @@ export class ClippsSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("API key")
       .setDesc(
-        "A Clipps-issued API key. Generate one at app.clippsapp.com → Settings → Developer.",
+        "A Clipps-issued API key. Generate one at app.clippsapp.com → Settings → Developer, or use the Sign in button above.",
       )
       .addText((text) => {
         text

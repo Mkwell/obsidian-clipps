@@ -1,4 +1,4 @@
-import { Editor, Notice, Platform, Plugin } from "obsidian";
+import { Editor, Notice, Platform, Plugin, type ObsidianProtocolData } from "obsidian";
 import { fetchBrains, fetchLists, submitVideo } from "./api";
 import { BrainChatModal } from "./brain-chat-modal";
 import { SearchLibraryModal } from "./search-modal";
@@ -10,6 +10,19 @@ import {
   readAuthRecord,
   type ClippsPluginSettings,
 } from "./settings";
+
+// The web app the user gets bounced to when starting the in-plugin sign-in
+// flow. Lives at app.clippsapp.com/connect/obsidian — see
+// packages/web/src/lib/components/ConnectObsidian.svelte. We hard-code the
+// production host here rather than deriving it from `apiBaseUrl` because the
+// API URL points at /api/api on cloudfunctions.net and isn't human-facing.
+const SIGN_IN_BASE_URL = "https://app.clippsapp.com/connect/obsidian";
+
+// 10-minute TTL on the in-flight CSRF nonce. If the user wanders off and the
+// browser callback doesn't return within this window, we discard the nonce
+// so a stale callback can't drop a key into the plugin without a fresh
+// click on "Sign in".
+const SIGN_IN_NONCE_TTL_MS = 10 * 60 * 1000;
 import {
   listContentTypes,
   syncBrain,
@@ -32,6 +45,18 @@ export default class ClippsPlugin extends Plugin {
   // "Currently 680 thumbnails ≈ 30 MB" without re-fetching the library.
   lastSyncedVideoCount = 0;
   private syncing = false;
+  // CSRF nonce for the in-plugin sign-in flow. Generated when the user clicks
+  // "Sign in with Clipps", validated when the obsidian://clipps-auth callback
+  // fires. Held in memory only — never persisted to disk — so a crashed
+  // Obsidian session forgets the in-flight flow rather than leaving a stale
+  // nonce around. Refreshed on each new flow, expires after
+  // SIGN_IN_NONCE_TTL_MS so we don't accept a callback for a flow the user
+  // wandered away from.
+  private signInNonce: { value: string; expiresAt: number } | null = null;
+  // Keep a reference to the active settings tab so the protocol handler can
+  // tell it to re-render once a key lands. Without this the user has to
+  // close + reopen the settings pane to see the new connected state.
+  private settingTab: ClippsSettingTab | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -43,7 +68,17 @@ export default class ClippsPlugin extends Plugin {
       await this.refreshAuthFromCli();
     }
 
-    this.addSettingTab(new ClippsSettingTab(this.app, this));
+    this.settingTab = new ClippsSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
+
+    // Browser-side completion of the in-plugin sign-in flow. The web route
+    // /connect/obsidian mints a labeled API key and bounces back here via
+    // `obsidian://clipps-auth?key=<KEY>&state=<NONCE>&name=Obsidian+Plugin`.
+    // Everything after the `?` becomes properties on `params`. The handler
+    // validates the state nonce then writes the key into settings.
+    this.registerObsidianProtocolHandler("clipps-auth", (params) => {
+      this.handleAuthCallback(params);
+    });
 
     // Main sync command. Routes to a picker when the user has set a
     // non-library default scope, otherwise runs the whole-library sync.
@@ -151,6 +186,103 @@ export default class ClippsPlugin extends Plugin {
     this.settings.authEmail = record.userEmail || "";
     await this.saveSettings();
     return true;
+  }
+
+  // ── In-plugin sign-in flow ──────────────────────────────────────────
+  // OAuth-style: plugin opens app.clippsapp.com/connect/obsidian?state=<n>
+  // in the user's browser. The web route mints a labeled API key under the
+  // user's Firebase identity and redirects back to
+  // obsidian://clipps-auth?key=...&state=<n>. The plugin verifies the state
+  // matches the one it just generated (CSRF) and writes the key into
+  // settings. Manual paste stays available below the button as a fallback.
+
+  /**
+   * Open the Clipps web sign-in flow in the user's default browser. The
+   * web route handles auth + key minting and bounces back via the
+   * obsidian:// scheme. Stores a fresh CSRF nonce in plugin runtime memory
+   * (NOT settings — ephemeral by design). The previous nonce, if any, is
+   * discarded; a click on "Sign in" always supersedes any in-flight flow.
+   */
+  startSignInFlow(): void {
+    const nonce = generateNonceHex();
+    this.signInNonce = {
+      value: nonce,
+      expiresAt: Date.now() + SIGN_IN_NONCE_TTL_MS,
+    };
+    const url = `${SIGN_IN_BASE_URL}?state=${encodeURIComponent(nonce)}`;
+    // window.open + _blank pops the user's default browser on desktop and
+    // the system browser on mobile. Obsidian's renderer is Chromium, so the
+    // built-in window.open is reliable across platforms.
+    window.open(url, "_blank");
+    new Notice(
+      "Clipps: continue in your browser. Come back once Clipps redirects you.",
+    );
+  }
+
+  /**
+   * Validate and apply a `obsidian://clipps-auth?...` callback. Refuses to
+   * write a key if the nonce is missing, expired, or doesn't match. The
+   * nonce is consumed regardless of outcome so a leaked callback URL can't
+   * be replayed.
+   */
+  async handleAuthCallback(params: ObsidianProtocolData): Promise<void> {
+    const incomingState = typeof params.state === "string" ? params.state : "";
+    const incomingKey = typeof params.key === "string" ? params.key.trim() : "";
+    const incomingName = typeof params.name === "string" ? params.name : "";
+    const incomingError = typeof params.error === "string" ? params.error : "";
+
+    // Always consume the nonce so a callback (success or failure) can't be
+    // replayed against a future flow.
+    const expected = this.signInNonce;
+    this.signInNonce = null;
+
+    if (incomingError) {
+      new Notice(`Clipps: sign-in failed. ${incomingError}`);
+      return;
+    }
+    if (!expected) {
+      new Notice(
+        "Clipps: sign-in callback arrived without an active flow. Click \"Sign in with Clipps\" again.",
+      );
+      return;
+    }
+    if (Date.now() > expected.expiresAt) {
+      new Notice(
+        "Clipps: sign-in flow expired. Click \"Sign in with Clipps\" again.",
+      );
+      return;
+    }
+    if (!incomingState || incomingState !== expected.value) {
+      // Mismatch is the CSRF guard — bail loudly.
+      new Notice(
+        "Clipps: sign-in state mismatch. The callback didn't match the flow we started — for safety, no key was saved. Try again.",
+      );
+      return;
+    }
+    if (!incomingKey) {
+      new Notice("Clipps: sign-in callback was missing the API key.");
+      return;
+    }
+
+    this.settings.apiKey = incomingKey;
+    // The web route mints the key under the active Firebase user, so we
+    // record the source as "manual" — same handling as the paste field.
+    // The callback also passes the key name; we don't store that today
+    // (settings.ts only tracks an authEmail), but it's available if a
+    // future iteration wants to surface "Connected as Obsidian Plugin".
+    this.settings.authSource = "manual";
+    this.settings.authEmail = "";
+    await this.saveSettings();
+
+    new Notice(
+      incomingName
+        ? `Clipps: signed in. Saved key "${incomingName}".`
+        : "Clipps: signed in.",
+    );
+    // Re-render the settings tab so the input field shows the new key
+    // immediately. display() is idempotent — safe to call even if the tab
+    // isn't currently visible.
+    this.settingTab?.display();
   }
 
   /**
@@ -461,4 +593,19 @@ export default class ClippsPlugin extends Plugin {
  */
 function trimTrailingPunctuation(url: string): string {
   return url.replace(/[.,;:!?]+$/, "");
+}
+
+/**
+ * 32 random bytes encoded as 64 hex chars. Cryptographically secure on every
+ * platform Obsidian runs (Chromium provides crypto.getRandomValues across
+ * desktop, iOS, and Android). Used as the CSRF nonce for the sign-in flow.
+ */
+function generateNonceHex(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
 }
